@@ -78,6 +78,10 @@
   let relChoice = -1;
   let relOther = '';
   let relErr = '';
+  // Điện thoại Android và một số trình duyệt không hiển thị được PDF bên trong trang.
+  const CAN_SHOW_PDF = navigator.pdfViewerEnabled !== false;
+  let localPdf = null;   // file đề người dùng tự chọn: { exam, url, name }
+  let pdfErr = '';
   let ticker = null;
 
   const isAnswered = it => Array.isArray(it.chosen) ? it.chosen.length > 0 : it.chosen !== null;
@@ -259,6 +263,7 @@
     history.unshift(R);
     history = history.slice(0, 100);
     save('history', history);
+    dropPdf();
     S = null;
     save('session', null);
     filter = 'all';
@@ -670,20 +675,69 @@
     };
     const half = Math.ceil(S.items.length / 2);
 
-    $app.innerHTML = `
+    const split = !!(localPdf && localPdf.exam === S.exam);
+    const info = split ? `
+      <div class="card sheet-info compact">
+        <div>
+          <h2>Sample Exam ${S.exam} (${off.ver})</h2>
+          <p class="muted small">${esc(localPdf.name)}</p>
+        </div>
+        <button class="btn sm ghost" data-act="pdf-close">Đóng đề</button>
+      </div>` : `
       <div class="card sheet-info">
         <div>
           <h2>Đề mẫu ISTQB · Sample Exam ${S.exam} (${off.ver})</h2>
-          <p class="muted small">Mở file đề chính thức ở tab khác, đọc câu hỏi trong PDF rồi tô đáp án vào phiếu bên dưới. Web chấm điểm sau khi bạn nộp bài.</p>
+          <p class="muted small">${CAN_SHOW_PDF
+            ? 'Tải file đề chính thức từ istqb.org, rồi bấm "Chọn file đề đã tải" để xem đề ngay cạnh phiếu trả lời. File chỉ mở trong trình duyệt của bạn, không được gửi đi đâu. Web chấm điểm sau khi bạn nộp bài.'
+            : 'Mở file đề chính thức ở tab khác, đọc câu hỏi trong PDF rồi tô đáp án vào phiếu bên dưới. Web chấm điểm sau khi bạn nộp bài. (Trình duyệt này không hiển thị được PDF bên trong trang, nên không dùng được chế độ chia đôi.)'}</p>
+          ${pdfErr ? `<p class="err">${esc(pdfErr)}</p>` : ''}
         </div>
-        <a class="btn primary" href="${pdfUrl(off.q)}" target="_blank" rel="noopener">Mở đề ${S.exam} (PDF trên istqb.org)</a>
-      </div>
+        <div class="sheet-actions">
+          ${CAN_SHOW_PDF ? `<a class="btn" href="${pdfUrl(off.q)}" target="_blank" rel="noopener">1. Tải đề ${S.exam} (istqb.org)</a>
+          <label class="btn primary">2. Chọn file đề đã tải<input type="file" id="pdf-file" accept="application/pdf,.pdf" hidden></label>`
+            : `<a class="btn primary" href="${pdfUrl(off.q)}" target="_blank" rel="noopener">Mở đề ${S.exam} (PDF trên istqb.org)</a>`}
+        </div>
+      </div>`;
+    const sheet = `
       <div class="card sheet">
         <div class="scol">${S.items.slice(0, half).map((it, i) => row(it, i)).join('')}</div>
         <div class="scol">${S.items.slice(half).map((it, i) => row(it, i + half)).join('')}</div>
       </div>
       <div class="qnav"><span></span><button class="btn primary" data-act="submit">Nộp bài</button></div>`;
+
+    if (split) {
+      document.body.classList.add('wide');
+      // Giữ nguyên khung PDF giữa các lần vẽ lại, để đề không bị tải lại và nhảy về trang 1 mỗi khi tô đáp án.
+      let box = $app.querySelector('.split');
+      if (!box || box.dataset.url !== localPdf.url) {
+        $app.innerHTML = `<div class="split"><div class="pdf-pane"><iframe title="Đề ${S.exam}"></iframe></div><div class="sheet-pane"></div></div>`;
+        box = $app.querySelector('.split');
+        box.dataset.url = localPdf.url;
+        box.querySelector('iframe').src = localPdf.url + '#navpanes=0&view=FitH';
+      }
+      box.querySelector('.sheet-pane').innerHTML = info + sheet;
+    } else {
+      $app.innerHTML = info + sheet;
+    }
     paintTimer();
+  }
+
+  // File đề do người dùng tự chọn từ máy: chỉ tạo đường dẫn tạm trong trình duyệt, không tải lên đâu cả.
+  function dropPdf() {
+    if (localPdf) URL.revokeObjectURL(localPdf.url);
+    localPdf = null;
+  }
+  function pickPdf(file) {
+    if (!file || !S || S.mode !== 'official') return;
+    pdfErr = '';
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (!isPdf) pdfErr = 'File bạn chọn không phải là file PDF.';
+    else if (/answer/i.test(file.name)) pdfErr = 'File này có vẻ là file đáp án (Answers). Hãy chọn file câu hỏi (Questions).';
+    if (!pdfErr) {
+      dropPdf();
+      localPdf = { exam: S.exam, url: URL.createObjectURL(file), name: file.name };
+    }
+    render();
   }
 
   function renderOfficialResult() {
@@ -837,6 +891,7 @@
   function render() {
     clearInterval(ticker);
     ticker = null;
+    document.body.classList.remove('wide');
     if (!me) view = 'profile';
     if (view === 'profile') {
       renderProfile();
@@ -925,6 +980,7 @@
       saveSession();
       render();
     },
+    'pdf-close'() { dropPdf(); pdfErr = ''; render(); },
     'sheet-flag'(el) { const it = S.items[Number(el.dataset.i)]; it.flagged = !it.flagged; saveSession(); render(); },
     'set-icon'(el) { me.icon = el.dataset.ic; g.set('users', users); render(); },
     'select-user'(el) { selectUser(el.dataset.id); render(); window.scrollTo(0, 0); },
@@ -1010,6 +1066,7 @@
     if (e.target.id === 'exam-min') { settings.minutes = Number(e.target.value); save('settings', settings); render(); }
     if (e.target.id === 'prac-count') pracCount = Number(e.target.value);
     if (e.target.id === 'prac-exam') pracExam = Number(e.target.value);
+    if (e.target.id === 'pdf-file') pickPdf(e.target.files[0]);
   });
 
   document.addEventListener('keydown', e => {
