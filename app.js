@@ -35,6 +35,7 @@
   const nextStep = () => ONBOARD.find(st => !me[st.key]) || null;
   const POP_PASS = 'Bạn giỏi vl, đi thi pass thật hãy cho Taylor tiền nhé';
   const POP_FAIL = 'Failed thì thôi, làm lại, thi thử thôi gì căng!!!';
+  const IMG = { hello: 'img/vai-chuong.png', back: 'img/welcome-back.webp', pass: 'img/10-diem.png', fail: 'img/do-an-hai.png' };
 
   // Bốn đề cố định: chia đều câu hỏi theo chương, mức K và mục tiêu học tập,
   // để mỗi đề có đúng 8/6/4/11/9/2 câu và 8 câu K3 như đề thật.
@@ -182,25 +183,42 @@
     });
   }
 
-  // Pop-up chào người dùng mới, hiện một lần ngay sau câu hỏi cuối.
-  function showMeme() {
+  // Pop-up ảnh có dấu X: chào người dùng mới (sau câu hỏi cuối) và chào người dùng quay lại.
+  function showMeme(title, src) {
     const m = document.getElementById('meme');
+    const img = document.getElementById('meme-img');
+    document.getElementById('meme-title').textContent = title;
+    img.src = src;
+    img.alt = title;
     document.getElementById('meme-x').onclick = () => m.close();
     m.onclick = e => { if (e.target === m) m.close(); };
-    m.showModal();
+    if (!m.open) m.showModal();
   }
 
+  // Chào người dùng cũ quay lại. Không hiện khi người đó còn câu hỏi chưa trả lời.
+  function welcomeBack() {
+    if (me && !nextStep()) showMeme('Welcome back, ' + me.name + '!', IMG.back);
+  }
+
+  // Pop-up kết quả sau mỗi lượt làm bài (luyện tập, đề ôn thêm, đề mẫu): đạt từ 65% là đỗ.
   function showPop(r) {
     const passed = r.score / r.total >= PASS;
+    const exam = r.mode === 'exam' || r.mode === 'official';
     const pop = document.getElementById('pop');
+    const img = document.getElementById('pop-img');
+    const text = document.getElementById('pop-text');
     pop.className = passed ? 'pass' : 'fail';
-    document.getElementById('pop-emoji').textContent = passed ? '🎉' : '💪';
+    img.src = passed ? IMG.pass : IMG.fail;
+    img.alt = passed ? '10 điểm' : 'Đồ ăn hại';
     document.getElementById('pop-title').textContent = r.title;
     document.getElementById('pop-score').textContent = r.score + '/' + r.total;
-    document.getElementById('pop-sub').textContent = pct(r.score, r.total) + '% · ' + (passed ? 'ĐỖ' : 'CHƯA ĐỖ') + ' · mức đỗ 26/40';
-    document.getElementById('pop-text').textContent = passed ? POP_PASS : POP_FAIL;
+    document.getElementById('pop-sub').textContent = pct(r.score, r.total) + '% · ' + (exam
+      ? (passed ? 'ĐỖ' : 'CHƯA ĐỖ') + ' · mức đỗ 26/40'
+      : (passed ? 'Đạt mức 65%' : 'Dưới mức 65%'));
+    text.textContent = exam ? (passed ? POP_PASS : POP_FAIL) : '';
+    text.hidden = !exam;
     document.getElementById('pop-ok').onclick = () => pop.close();
-    pop.showModal();
+    if (!pop.open) pop.showModal();
   }
 
   // ───────── tạo bài ─────────
@@ -304,7 +322,7 @@
     view = items.length ? 'result' : 'home';
     render();
     window.scrollTo(0, 0);
-    if (exam && items.length) showPop(R);
+    if (items.length) showPop(R);
   }
 
   // ───────── giao diện: người dùng ─────────
@@ -345,7 +363,8 @@
         ${mine}
         ${list}
         <div class="card">
-          <h2>${firstTime ? 'Tên của bạn' : 'Thêm người dùng mới'}</h2>
+          <h2>${firstTime ? 'Tên của bạn' : 'Đăng nhập hoặc thêm người dùng mới'}</h2>
+          ${firstTime ? '' : '<p class="small muted" style="margin-bottom:10px">Nhập username đã có để vào lại tài khoản đó, hoặc nhập tên mới để tạo người dùng mới.</p>'}
           <form data-form="new-user" autocomplete="off">
             <input type="text" id="new-name" class="text-input" maxlength="24" placeholder="Nhập username" value="${esc(newName)}" aria-label="Username">
             <p class="small muted" style="margin:14px 0 8px">Chọn icon:</p>
@@ -401,7 +420,7 @@
     if (finished) { syncUser(me); view = 'home'; }
     render();
     window.scrollTo(0, 0);
-    if (finished) showMeme();
+    if (finished) showMeme('Vãi chưởng!!!', IMG.hello);
   }
 
   // ───────── giao diện: trang chủ ─────────
@@ -944,12 +963,14 @@
   function addUser() {
     const name = newName.trim().replace(/\s+/g, ' ');
     if (!name) { loginErr = 'Bạn chưa nhập username.'; return render(); }
-    if (users.some(u => u.name.toLowerCase() === name.toLowerCase())) { loginErr = 'Username này đã có trên trình duyệt này. Hãy chọn tên khác.'; return render(); }
+    // Username đã có trên trình duyệt này: vào thẳng tài khoản đó, không tạo mới và không hỏi lại.
+    const old = users.find(u => u.name.toLowerCase() === name.slice(0, 24).toLowerCase());
     newName = ''; loginErr = '';
-    createUser(name.slice(0, 24), newIcon);
+    if (old) selectUser(old.id); else createUser(name.slice(0, 24), newIcon);
     newIcon = ICONS[0];
     render();
     window.scrollTo(0, 0);
+    if (old) welcomeBack();
   }
 
   const actions = {
@@ -983,7 +1004,7 @@
     'pdf-close'() { dropPdf(); pdfErr = ''; render(); },
     'sheet-flag'(el) { const it = S.items[Number(el.dataset.i)]; it.flagged = !it.flagged; saveSession(); render(); },
     'set-icon'(el) { me.icon = el.dataset.ic; g.set('users', users); render(); },
-    'select-user'(el) { selectUser(el.dataset.id); render(); window.scrollTo(0, 0); },
+    'select-user'(el) { selectUser(el.dataset.id); render(); window.scrollTo(0, 0); welcomeBack(); },
     async 'delete-user'(el) {
       const u = users.find(x => x.id === el.dataset.id);
       if (u && await confirmDlg(`Xóa người dùng "${u.name}"?`, 'Toàn bộ lịch sử và thống kê của người này sẽ bị xóa. Không khôi phục được.', 'Xóa')) {
@@ -1082,4 +1103,12 @@
   });
 
   render();
+
+  // Mở web ở một phiên mới (tab hoặc cửa sổ mới) khi đã có tài khoản: vào thẳng và chào một lần cho mỗi phiên.
+  let newVisit = false;
+  try {
+    newVisit = !sessionStorage.getItem('istqb.visit');
+    sessionStorage.setItem('istqb.visit', '1');
+  } catch { /* trình duyệt chặn sessionStorage: bỏ qua lời chào */ }
+  if (newVisit) welcomeBack();
 })();

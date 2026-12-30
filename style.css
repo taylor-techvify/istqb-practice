@@ -215,7 +215,8 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .score.fail .big, .score.fail .verdict { color: var(--bad); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
 .actions .spacer { flex: 1; }
-.review { display: grid; gap: 12px; }
+.review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.review .card { overflow-wrap: break-word; }
 .review .card { padding: 16px 18px; }
 .review .qtext { font-size: 16px; }
 .review .opts { margin-top: 12px; gap: 7px; }
@@ -306,7 +307,7 @@ dialog p { color: var(--muted); }
 
 /* ── Pop-up kết quả thi thử ── */
 #pop { text-align: center; padding: 30px 26px 24px; max-width: 440px; }
-#pop-emoji { font-size: 52px; line-height: 1; margin-bottom: 8px; }
+#pop-img { display: block; max-width: 100%; max-height: 34vh; width: auto; height: auto; margin: 0 auto 12px; border-radius: 10px; }
 #pop-score { font-size: 60px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 #pop.pass #pop-score { color: var(--ok); }
 #pop.fail #pop-score { color: var(--bad); }
@@ -353,8 +354,8 @@ a.btn.primary { color: var(--accent-ink); }
 
 /* pop-up chào người dùng mới */
 #meme { text-align: center; padding: 26px 22px 22px; max-width: 460px; }
-#meme h3 { font-size: 30px; font-weight: 800; margin: 0 34px 16px; }
-#meme img { display: block; width: 100%; height: auto; border-radius: 10px; }
+#meme h3 { font-size: 28px; font-weight: 800; margin: 0 34px 16px; overflow-wrap: anywhere; }
+#meme img { display: block; max-width: 100%; max-height: 66vh; width: auto; height: auto; margin: 0 auto; border-radius: 10px; }
 .x-btn { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; }
 .x-btn:hover { border-color: var(--accent); }
 
